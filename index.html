@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Forecast Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Poppins', sans-serif;
+        }
+        .weather-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .weather-card:hover {
+            transform: translateY(-5px);
+        }
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-400 to-indigo-600 min-h-screen py-8 px-4">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-white mb-2">Weather Forecast Dashboard</h1>
+            <p class="text-blue-100">Get real-time weather data for cities worldwide</p>
+        </header>
+
+        <!-- Search Section -->
+        <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="flex-grow">
+                    <input 
+                        type="text" 
+                        id="cityInput" 
+                        placeholder="Enter city name (e.g., London, New York, Tokyo)" 
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                </div>
+                <button 
+                    id="searchBtn" 
+                    class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-lg transition duration-300 flex items-center justify-center gap-2"
+                >
+                    <i class="fas fa-search"></i>
+                    Search
+                </button>
+                <button 
+                    id="clearBtn" 
+                    class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg transition duration-300"
+                >
+                    Clear
+                </button>
+            </div>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button class="quick-city bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full text-sm transition duration-300" data-city="London">London</button>
+                <button class="quick-city bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full text-sm transition duration-300" data-city="New York">New York</button>
+                <button class="quick-city bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full text-sm transition duration-300" data-city="Tokyo">Tokyo</button>
+                <button class="quick-city bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full text-sm transition duration-300" data-city="Sydney">Sydney</button>
+                <button class="quick-city bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full text-sm transition duration-300" data-city="Paris">Paris</button>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="errorMessage" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg mb-6 fade-in"></div>
+
+        <!-- Loading Indicator -->
+        <div id="loadingIndicator" class="hidden text-center py-8">
+            <div class="inline-block loading"></div>
+            <p class="text-white mt-2">Fetching weather data...</p>
+        </div>
+
+        <!-- Weather Display -->
+        <div id="weatherDisplay" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8"></div>
+
+        <!-- API Info -->
+        <div class="text-center text-blue-100 text-sm mt-10">
+            <p>Powered by OpenWeatherMap API</p>
+            <p class="mt-2">Last updated: <span id="lastUpdated">-</span></p>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration
+        const API_KEY = 'demo_key'; // In a real app, this would be your actual API key
+        const BASE_URL = 'https://api.openweathermap.org/data/2.5/weather';
+        
+        // DOM Elements
+        const cityInput = document.getElementById('cityInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const weatherDisplay = document.getElementById('weatherDisplay');
+        const errorMessage = document.getElementById('errorMessage');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const lastUpdated = document.getElementById('lastUpdated');
+        const quickCityButtons = document.querySelectorAll('.quick-city');
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            // Load last searched city from localStorage
+            const lastCity = localStorage.getItem('lastSearchedCity');
+            if (lastCity) {
+                cityInput.value = lastCity;
+                fetchWeather(lastCity);
+            } else {
+                // Load default cities on initial load
+                fetchMultipleCities(['London', 'New York', 'Tokyo']);
+            }
+            
+            updateLastUpdatedTime();
+        });
+
+        // Event Listeners
+        searchBtn.addEventListener('click', handleSearch);
+        clearBtn.addEventListener('click', clearSearch);
+        cityInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                handleSearch();
+            }
+        });
+        
+        quickCityButtons.forEach(button => {
+            button.addEventListener('click', function() {
+                const city = this.getAttribute('data-city');
+                cityInput.value = city;
+                handleSearch();
+            });
+        });
+
+        // Search handler
+        function handleSearch() {
+            const city = cityInput.value.trim();
+            if (city) {
+                fetchWeather(city);
+            } else {
+                showError('Please enter a city name');
+            }
+        }
+
+        // Clear search
+        function clearSearch() {
+            cityInput.value = '';
+            weatherDisplay.innerHTML = '';
+            hideError();
+            localStorage.removeItem('lastSearchedCity');
+        }
+
+        // Fetch weather for a single city using Promises
+        function fetchWeather(city) {
+            showLoading();
+            hideError();
+            
+            // In a real app, you would use the actual API URL
+            // const url = `${BASE_URL}?q=${city}&appid=${API_KEY}&units=metric`;
+            
+            // For demo purposes, we'll simulate API calls
+            simulateAPICall(city)
+                .then(data => {
+                    displayWeather(data);
+                    // Save to localStorage
+                    localStorage.setItem('lastSearchedCity', city);
+                    updateLastUpdatedTime();
+                })
+                .catch(error => {
+                    showError(`Error fetching weather for ${city}: ${error}`);
+                })
+                .finally(() => {
+                    hideLoading();
+                });
+        }
+
+        // Fetch weather for multiple cities sequentially using async/await
+        async function fetchMultipleCitiesSequentially(cities) {
+            showLoading();
+            weatherDisplay.innerHTML = '';
+            hideError();
+            
+            for (const city of cities) {
+                try {
+                    // In a real app, you would use the actual API URL
+                    // const response = await fetch(`${BASE_URL}?q=${city}&appid=${API_KEY}&units=metric`);
+                    // const data = await response.json();
+                    
+                    // For demo, simulate API call
+                    const data = await simulateAPICall(city);
+                    displayWeather(data);
+                } catch (error) {
+                    console.error(`Error fetching weather for ${city}:`, error);
+                }
+            }
+            
+            hideLoading();
+            updateLastUpdatedTime();
+        }
+
+        // Fetch weather for multiple cities in parallel using Promise.all()
+        function fetchMultipleCities(cities) {
+            showLoading();
+            weatherDisplay.innerHTML = '';
+            hideError();
+            
+            // Create an array of promises
+            const promises = cities.map(city => {
+                // In a real app, you would use the actual API URL
+                // return fetch(`${BASE_URL}?q=${city}&appid=${API_KEY}&units=metric`)
+                //     .then(response => response.json());
+                
+                // For demo, simulate API call
+                return simulateAPICall(city);
+            });
+            
+            // Execute all promises in parallel
+            Promise.all(promises)
+                .then(results => {
+                    results.forEach(data => {
+                        if (data.cod === 200) {
+                            displayWeather(data);
+                        }
+                    });
+                    updateLastUpdatedTime();
+                })
+                .catch(error => {
+                    showError('Error fetching weather data for multiple cities');
+                    console.error(error);
+                })
+                .finally(() => {
+                    hideLoading();
+                });
+        }
+
+        // Display weather data
+        function displayWeather(data) {
+            const weatherCard = document.createElement('div');
+            weatherCard.className = 'weather-card bg-white rounded-xl shadow-lg p-6 fade-in';
+            
+            // Determine background color based on temperature
+            let tempColor = 'from-blue-400 to-blue-600';
+            const temp = Math.round(data.main.temp);
+            if (temp > 30) tempColor = 'from-red-400 to-orange-500';
+            else if (temp > 20) tempColor = 'from-yellow-400 to-orange-400';
+            else if (temp < 5) tempColor = 'from-blue-600 to-indigo-700';
+            
+            weatherCard.innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">${data.name}, ${data.sys.country}</h2>
+                        <p class="text-gray-600">${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                    </div>
+                    <div class="text-right">
+                        <img src="https://openweathermap.org/img/wn/${data.weather[0].icon}@2x.png" alt="${data.weather[0].description}" class="w-16 h-16 -mt-2">
+                        <p class="text-gray-600 capitalize">${data.weather[0].description}</p>
+                    </div>
+                </div>
+                
+                <div class="bg-gradient-to-r ${tempColor} text-white rounded-xl p-4 mb-4">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <p class="text-5xl font-bold">${Math.round(data.main.temp)}°C</p>
+                            <p class="text-blue-100">Feels like ${Math.round(data.main.feels_like)}°C</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xl">${data.main.temp_max}° / ${data.main.temp_min}°</p>
+                            <p class="text-blue-100">High / Low</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-gray-100 rounded-lg p-3 text-center">
+                        <i class="fas fa-tint text-blue-500 text-xl mb-1"></i>
+                        <p class="text-gray-600">Humidity</p>
+                        <p class="text-lg font-semibold">${data.main.humidity}%</p>
+                    </div>
+                    <div class="bg-gray-100 rounded-lg p-3 text-center">
+                        <i class="fas fa-wind text-green-500 text-xl mb-1"></i>
+                        <p class="text-gray-600">Wind</p>
+                        <p class="text-lg font-semibold">${data.wind.speed} m/s</p>
+                    </div>
+                    <div class="bg-gray-100 rounded-lg p-3 text-center">
+                        <i class="fas fa-compress-arrows-alt text-purple-500 text-xl mb-1"></i>
+                        <p class="text-gray-600">Pressure</p>
+                        <p class="text-lg font-semibold">${data.main.pressure} hPa</p>
+                    </div>
+                    <div class="bg-gray-100 rounded-lg p-3 text-center">
+                        <i class="fas fa-eye text-yellow-500 text-xl mb-1"></i>
+                        <p class="text-gray-600">Visibility</p>
+                        <p class="text-lg font-semibold">${(data.visibility / 1000).toFixed(1)} km</p>
+                    </div>
+                </div>
+            `;
+            
+            weatherDisplay.appendChild(weatherCard);
+        }
+
+        // Show error message
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+        }
+
+        // Hide error message
+        function hideError() {
+            errorMessage.classList.add('hidden');
+        }
+
+        // Show loading indicator
+        function showLoading() {
+            loadingIndicator.classList.remove('hidden');
+        }
+
+        // Hide loading indicator
+        function hideLoading() {
+            loadingIndicator.classList.add('hidden');
+        }
+
+        // Update last updated time
+        function updateLastUpdatedTime() {
+            lastUpdated.textContent = new Date().toLocaleTimeString();
+        }
+
+        // Simulate API call (for demo purposes)
+        function simulateAPICall(city) {
+            return new Promise((resolve, reject) => {
+                // Simulate network delay
+                setTimeout(() => {
+                    // Simulate API failure for certain cities
+                    if (city.toLowerCase() === 'invalidcity' || city.toLowerCase() === 'error') {
+                        reject('City not found');
+                        return;
+                    }
+                    
+                    // Generate mock weather data
+                    const mockData = {
+                        name: city,
+                        sys: { country: getCountryCode(city) },
+                        weather: [{ 
+                            main: getRandomWeatherCondition(), 
+                            description: getRandomWeatherDescription(),
+                            icon: getWeatherIcon(getRandomWeatherCondition())
+                        }],
+                        main: {
+                            temp: getRandomTemperature(city),
+                            feels_like: getRandomFeelsLike(city),
+                            temp_min: getRandomMinTemp(city),
+                            temp_max: getRandomMaxTemp(city),
+                            pressure: Math.floor(Math.random() * 100) + 950,
+                            humidity: Math.floor(Math.random() * 50) + 30
+                        },
+                        wind: {
+                            speed: (Math.random() * 10).toFixed(1)
+                        },
+                        visibility: Math.floor(Math.random() * 10000) + 5000,
+                        cod: 200
+                    };
+                    
+                    resolve(mockData);
+                }, 800);
+            });
+        }
+
+        // Helper functions for mock data generation
+        function getCountryCode(city) {
+            const countryMap = {
+                'london': 'GB',
+                'new york': 'US',
+                'tokyo': 'JP',
+                'sydney': 'AU',
+                'paris': 'FR',
+                'berlin': 'DE',
+                'moscow': 'RU',
+                'cairo': 'EG',
+                'mumbai': 'IN',
+                'beijing': 'CN'
+            };
+            return countryMap[city.toLowerCase()] || 'US';
+        }
+
+        function getRandomWeatherCondition() {
+            const conditions = ['Clear', 'Clouds', 'Rain', 'Snow', 'Thunderstorm', 'Drizzle'];
+            return conditions[Math.floor(Math.random() * conditions.length)];
+        }
+
+        function getRandomWeatherDescription() {
+            const descriptions = {
+                'Clear': 'clear sky',
+                'Clouds': 'few clouds',
+                'Rain': 'moderate rain',
+                'Snow': 'light snow',
+                'Thunderstorm': 'thunderstorm with light rain',
+                'Drizzle': 'light intensity drizzle'
+            };
+            const condition = getRandomWeatherCondition();
+            return descriptions[condition];
+        }
+
+        function getWeatherIcon(condition) {
+            const iconMap = {
+                'Clear': '01d',
+                'Clouds': '02d',
+                'Rain': '10d',
+                'Snow': '13d',
+                'Thunderstorm': '11d',
+                'Drizzle': '09d'
+            };
+            return iconMap[condition] || '01d';
+        }
+
+        function getRandomTemperature(city) {
+            // Base temperatures for different cities
+            const baseTemps = {
+                'london': 15,
+                'new york': 20,
+                'tokyo': 18,
+                'sydney': 22,
+                'paris': 16,
+                'berlin': 14,
+                'moscow': 10,
+                'cairo': 30,
+                'mumbai': 28,
+                'beijing': 17
+            };
+            
+            const baseTemp = baseTemps[city.toLowerCase()] || 20;
+            return (baseTemp + (Math.random() * 10 - 5)).toFixed(1);
+        }
+
+        function getRandomFeelsLike(city) {
+            const temp = parseFloat(getRandomTemperature(city));
+            return (temp + (Math.random() * 4 - 2)).toFixed(1);
+        }
+
+        function getRandomMinTemp(city) {
+            const temp = parseFloat(getRandomTemperature(city));
+            return (temp - (Math.random() * 5)).toFixed(1);
+        }
+
+        function getRandomMaxTemp(city) {
+            const temp = parseFloat(getRandomTemperature(city));
+            return (temp + (Math.random() * 5)).toFixed(1);
+        }
+    </script>
+</body>
+</html>
